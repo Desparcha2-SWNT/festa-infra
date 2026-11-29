@@ -116,9 +116,10 @@ locals {
         { name = "PORT", value = "8083" },
       ])
       secrets = {
-        AMQP_URL       = "AMQP_URL"
-        DATABASE_URL   = "EVENT_DATABASE_URL"
-        JWT_PUBLIC_KEY = "JWT_PUBLIC_KEY"
+        INBOX_RETRY_KEY = "EVENT_INBOX_RETRY_KEY"
+        AMQP_URL        = "AMQP_URL"
+        DATABASE_URL    = "EVENT_DATABASE_URL"
+        JWT_PUBLIC_KEY  = "JWT_PUBLIC_KEY"
       }
     }
     # RF7, RF10: asistencia y QR de un solo uso.
@@ -200,6 +201,7 @@ locals {
         { name = "FCM_SERVICE_ACCOUNT_PATH", value = "/tmp/firebase-service-account.json" },
       ])
       secrets = {
+        INBOX_RETRY_KEY          = "NOTIFICATION_INBOX_RETRY_KEY"
         AMQP_URL                 = "AMQP_URL"
         MONGO_URL                = "NOTIFICATION_MONGO_URL"
         JWT_PUBLIC_KEY           = "JWT_PUBLIC_KEY"
