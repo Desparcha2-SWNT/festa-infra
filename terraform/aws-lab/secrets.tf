@@ -13,6 +13,13 @@ resource "random_password" "db" {
   special = false
 }
 
+# Un usuario de RabbitMQ por servicio (rabbitmq/load-topology.sh): solo su exchange y su cola.
+resource "random_password" "rabbitmq_service" {
+  for_each = toset(["auth", "user", "event", "booking", "payment", "ai", "notification", "analytics"])
+  length   = 32
+  special  = false
+}
+
 resource "random_password" "rabbitmq" {
   length  = 32
   special = false
@@ -56,7 +63,7 @@ resource "random_bytes" "ai_inbox_retry" {
 }
 
 locals {
-  secret_values = {
+  secret_values = merge({
     JWT_PRIVATE_KEY     = tls_private_key.jwt.private_key_pem_pkcs8 # PKCS#8, como openssl genpkey; auth-service no lee PKCS#1
     JWT_PUBLIC_KEY      = tls_private_key.jwt.public_key_pem
     PII_ENCRYPTION_KEY  = random_bytes.pii_key.base64
@@ -68,7 +75,6 @@ locals {
     EVENT_DB_PASSWORD   = random_password.db["event"].result
     BOOKING_DB_PASSWORD = random_password.db["booking"].result
     PAYMENT_DB_PASSWORD = random_password.db["payment"].result
-    AMQP_URL            = "amqp://festa:${random_password.rabbitmq.result}@${aws_lb.internal.dns_name}:5672"
     EVENT_DATABASE_URL  = "postgres://event_svc:${random_password.db["event"].result}@${aws_db_instance.main.address}:5432/event_db?sslmode=no-verify"
 
     BOOKING_DATABASE_URL = "postgres://booking_svc:${random_password.db["booking"].result}@${aws_db_instance.main.address}:5432/booking_db?sslmode=no-verify"
@@ -94,7 +100,11 @@ locals {
     ANALYTICS_INBOX_RETRY_KEY = random_bytes.analytics_inbox_retry.hex
     PAYMENT_INBOX_RETRY_KEY   = random_bytes.payment_inbox_retry.hex
     AI_INBOX_RETRY_KEY        = random_bytes.ai_inbox_retry.hex
-  }
+    }, {
+    for s, pw in random_password.rabbitmq_service : "RABBITMQ_${upper(s)}_PASSWORD" => pw.result
+    }, {
+    for s, pw in random_password.rabbitmq_service : "${upper(s)}_AMQP_URL" => "amqp://${s}-service:${pw.result}@${aws_lb.internal.dns_name}:5672"
+  })
 }
 
 resource "aws_secretsmanager_secret" "app" {

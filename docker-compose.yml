@@ -17,7 +17,6 @@ x-service: &service
   networks: [festa]
 
 x-amqp-env: &amqp-env
-  AMQP_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
   JWT_ISSUER: ${JWT_ISSUER}
   JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public.pem
   LOG_LEVEL: info
@@ -104,6 +103,8 @@ services:
       start_period: 90s
 
   # Carga exchanges/colas/bindings desde contracts/ (única fuente de verdad) y termina.
+  # Carga la topología y crea un usuario de RabbitMQ por servicio con permisos mínimos
+  # (rabbitmq/load-topology.sh). Los servicios ya no usan el usuario administrador.
   rabbitmq-topology:
     image: curlimages/curl:8.10.1
     networks: [festa]
@@ -111,11 +112,21 @@ services:
       rabbitmq: { condition: service_healthy }
     volumes:
       - ./contracts/rabbitmq/definitions.json:/definitions.json:ro
-    command: >
-      -sf -u ${RABBITMQ_USER}:${RABBITMQ_PASSWORD}
-      -H "content-type: application/json"
-      -X POST --data-binary @/definitions.json
-      http://rabbitmq:15672/api/definitions
+      - ./rabbitmq/load-topology.sh:/load-topology.sh:ro
+    entrypoint: ["sh", "/load-topology.sh"]
+    environment:
+      RABBITMQ_API: http://rabbitmq:15672
+      RABBITMQ_ADMIN_USER: ${RABBITMQ_USER}
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_PASSWORD}
+      DEFINITIONS_FILE: /definitions.json
+      RABBITMQ_AUTH_PASSWORD: ${RABBITMQ_AUTH_PASSWORD}
+      RABBITMQ_USER_PASSWORD: ${RABBITMQ_USER_PASSWORD}
+      RABBITMQ_EVENT_PASSWORD: ${RABBITMQ_EVENT_PASSWORD}
+      RABBITMQ_BOOKING_PASSWORD: ${RABBITMQ_BOOKING_PASSWORD}
+      RABBITMQ_PAYMENT_PASSWORD: ${RABBITMQ_PAYMENT_PASSWORD}
+      RABBITMQ_AI_PASSWORD: ${RABBITMQ_AI_PASSWORD}
+      RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD}
+      RABBITMQ_ANALYTICS_PASSWORD: ${RABBITMQ_ANALYTICS_PASSWORD}
     restart: "no"
 
   prometheus:
@@ -167,6 +178,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://auth-service:${RABBITMQ_AUTH_PASSWORD:?define RABBITMQ_AUTH_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       SERVER_PORT: 8081
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USER: auth_svc
@@ -196,6 +208,9 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://user-service:${RABBITMQ_USER_PASSWORD:?define RABBITMQ_USER_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
+      # La topología la carga rabbitmq-topology; su usuario no tiene permiso de configure.
+      FESTA_USER_RABBIT_DECLARE_TOPOLOGY: "false"
       SERVER_PORT: 8082
       DB_URL: jdbc:postgresql://postgres:5432/user_db
       DB_USER: user_svc
@@ -221,6 +236,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://event-service:${RABBITMQ_EVENT_PASSWORD:?define RABBITMQ_EVENT_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8083
       DATABASE_URL: postgres://event_svc:${EVENT_DB_PASSWORD}@postgres:5432/event_db
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -241,6 +257,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://booking-service:${RABBITMQ_BOOKING_PASSWORD:?define RABBITMQ_BOOKING_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8084
       DATABASE_URL: postgres://booking_svc:${BOOKING_DB_PASSWORD}@postgres:5432/booking_db
       RESERVATION_HOLD_MINUTES: ${RESERVATION_HOLD_MINUTES}
@@ -261,6 +278,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://payment-service:${RABBITMQ_PAYMENT_PASSWORD:?define RABBITMQ_PAYMENT_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8085
       DATABASE_URL: postgres://payment_svc:${PAYMENT_DB_PASSWORD}@postgres:5432/payment_db
       WOMPI_ENV: ${WOMPI_ENV}
@@ -291,6 +309,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://ai-service:${RABBITMQ_AI_PASSWORD:?define RABBITMQ_AI_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8086
       INBOX_RETRY_KEY: ${AI_INBOX_RETRY_KEY:?define AI_INBOX_RETRY_KEY en .env (openssl rand -hex 32)}
       MONGO_URL: mongodb://ai_svc:${AI_MONGO_PASSWORD}@mongo:27017/ai_db?authSource=ai_db
@@ -318,6 +337,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://notification-service:${RABBITMQ_NOTIFICATION_PASSWORD:?define RABBITMQ_NOTIFICATION_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8087
       MONGO_URL: mongodb://notification_svc:${NOTIFICATION_MONGO_PASSWORD}@mongo:27017/notification_db?authSource=notification_db
       FCM_SERVICE_ACCOUNT_PATH: /run/secrets/${FCM_SERVICE_ACCOUNT_FILE}
@@ -338,6 +358,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      AMQP_URL: amqp://analytics-service:${RABBITMQ_ANALYTICS_PASSWORD:?define RABBITMQ_ANALYTICS_PASSWORD en .env (scripts/gen-secrets.sh)}@rabbitmq:5672
       PORT: 8088
       MONGO_URL: mongodb://analytics_svc:${ANALYTICS_MONGO_PASSWORD}@mongo:27017/analytics_db?authSource=analytics_db
       # Obligatoria y no vacía: con un .env viejo, Compose se detiene en vez de arrancar sin firma efectiva.

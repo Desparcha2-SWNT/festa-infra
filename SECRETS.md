@@ -26,9 +26,16 @@ Ningún secreto real vive en el código. Esto es lo que hay en cada etapa y por 
     caracteres: una clave conocida dejaría la firma sin efecto.
   - **Límites, para no sobrevalorarla:** en el Learner Lab todas las tareas usan `LabRole` y los secretos viven en un
     único secreto JSON, así que ECS solo inyecta la variable a analytics pero otra tarea comprometida podría leer
-    la clave con las credenciales de su rol. Tampoco sustituye a los usuarios y permisos de RabbitMQ por servicio:
-    hoy todos comparten el mismo usuario, y la firma solo impide fabricar un reintento sin conocer la clave. En
-    una cuenta propia, el aislamiento real exige un rol de tarea por servicio con acceso solo a sus secretos.
+    la clave con las credenciales de su rol. En una cuenta propia, el aislamiento real exige un rol de tarea por
+    servicio con acceso solo a sus secretos.
+- **Usuarios de RabbitMQ por servicio** (`RABBITMQ_<SERVICIO>_PASSWORD`, `<SERVICIO>_AMQP_URL` en AWS):
+  `rabbitmq/load-topology.sh` crea un usuario por servicio. Ninguno tiene permiso de `configure` (la topología la
+  carga el administrador), cada uno escribe solo en su exchange de dominio y en `amq.default` (para sus
+  reintentos) y lee solo su cola `inbox`. Así, con la credencial de un servicio ya no se puede publicar un
+  `merchant.verified` ni un `order.approved` falsos, ni leer o borrar la cola de otro. Queda `amq.default`: un
+  servicio comprometido puede meter un mensaje en otra cola por el exchange por defecto, pero llega con el exchange
+  vacío y el consumidor lo rechaza salvo que traiga el origen firmado (`x-origin-signature`). Event y notification
+  todavía no firman sus reintentos. El administrador (`RABBITMQ_PASSWORD`) solo lo usan el broker y el cargador.
 - Verificado (2026-10-29): en el historial completo de los 12 repos no hay ningún `.env` real ni
   ningún archivo de `secrets/` commiteado — solo los `.env.example` con placeholders (hoy existen en festa-infra, festa-auth-service, festa-user-service y festa-event-service).
 
