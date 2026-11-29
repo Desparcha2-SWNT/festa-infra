@@ -27,6 +27,15 @@ if [ -f .env ] && grep -q '^PII_ENCRYPTION_KEY=$' .env; then
   echo "✓ PII_ENCRYPTION_KEY escrita en .env"
 fi
 
+# Contraseñas de los usuarios de RabbitMQ por servicio (solo letras y números, como exige load-topology.sh).
+for var in RABBITMQ_AUTH_PASSWORD RABBITMQ_USER_PASSWORD RABBITMQ_EVENT_PASSWORD RABBITMQ_BOOKING_PASSWORD RABBITMQ_PAYMENT_PASSWORD RABBITMQ_AI_PASSWORD RABBITMQ_NOTIFICATION_PASSWORD RABBITMQ_ANALYTICS_PASSWORD; do
+  if [ -f .env ] && grep -q "^${var}=\$" .env; then
+    key=$(openssl rand -hex 24)
+    sed -i.bak "s#^${var}=\$#${var}=${key}#" .env && rm -f .env.bak
+    echo "✓ ${var} escrita en .env"
+  fi
+done
+
 # Claves que firman el origen de los reintentos de las inbox (una por servicio). Se generan una sola vez y quedan en
 # .env: si cambiaran en cada arranque, los reintentos pendientes irían a la DLQ. Compose se detiene si siguen vacías.
 for var in ANALYTICS_INBOX_RETRY_KEY PAYMENT_INBOX_RETRY_KEY AI_INBOX_RETRY_KEY; do

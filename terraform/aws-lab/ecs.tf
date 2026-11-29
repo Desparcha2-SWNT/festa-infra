@@ -76,7 +76,7 @@ locals {
         { name = "ADMIN_EMAIL", value = var.admin_email },
       ])
       secrets = {
-        AMQP_URL           = "AMQP_URL"
+        AMQP_URL           = "AUTH_AMQP_URL"
         DB_PASSWORD        = "AUTH_DB_PASSWORD"
         JWT_PRIVATE_KEY    = "JWT_PRIVATE_KEY"
         JWT_PUBLIC_KEY     = "JWT_PUBLIC_KEY"
@@ -98,10 +98,11 @@ locals {
         { name = "REDIS_DATABASE", value = "2" },
         # ElastiCache exige TLS: Spring Boot lo lee como spring.data.redis.ssl.enabled.
         { name = "SPRING_DATA_REDIS_SSL_ENABLED", value = "true" },
+        { name = "FESTA_USER_RABBIT_DECLARE_TOPOLOGY", value = "false" }, # la topología la carga el contenedor topology
         { name = "AUTH_BASE_URL", value = local.internal_url["auth"] },
       ])
       secrets = {
-        AMQP_URL           = "AMQP_URL"
+        AMQP_URL           = "USER_AMQP_URL"
         DB_PASSWORD        = "USER_DB_PASSWORD"
         JWT_PUBLIC_KEY     = "JWT_PUBLIC_KEY"
         PII_ENCRYPTION_KEY = "PII_ENCRYPTION_KEY"
@@ -116,7 +117,7 @@ locals {
         { name = "PORT", value = "8083" },
       ])
       secrets = {
-        AMQP_URL       = "AMQP_URL"
+        AMQP_URL       = "EVENT_AMQP_URL"
         DATABASE_URL   = "EVENT_DATABASE_URL"
         JWT_PUBLIC_KEY = "JWT_PUBLIC_KEY"
       }
@@ -133,7 +134,7 @@ locals {
         { name = "RESERVATION_HOLD_MINUTES", value = "15" },
       ])
       secrets = {
-        AMQP_URL          = "AMQP_URL"
+        AMQP_URL          = "BOOKING_AMQP_URL"
         DATABASE_URL      = "BOOKING_DATABASE_URL"
         JWT_PUBLIC_KEY    = "JWT_PUBLIC_KEY"
         QR_SIGNING_SECRET = "QR_SIGNING_SECRET"
@@ -157,7 +158,7 @@ locals {
         { name = "PAYMENTS_ALLOW_SIMULATION", value = tostring(var.payments_allow_simulation) },
       ])
       secrets = {
-        AMQP_URL               = "AMQP_URL"
+        AMQP_URL               = "PAYMENT_AMQP_URL"
         DATABASE_URL           = "PAYMENT_DATABASE_URL"
         JWT_PUBLIC_KEY         = "JWT_PUBLIC_KEY"
         WOMPI_PRIVATE_KEY      = "WOMPI_PRIVATE_KEY"
@@ -181,7 +182,7 @@ locals {
         { name = "AI_CHAT_RATE_LIMIT_PER_MIN", value = "10" },
       ])
       secrets = {
-        AMQP_URL        = "AMQP_URL"
+        AMQP_URL        = "AI_AMQP_URL"
         MONGO_URL       = "AI_MONGO_URL"
         JWT_PUBLIC_KEY  = "JWT_PUBLIC_KEY"
         LLM_API_KEY     = "LLM_API_KEY"
@@ -199,7 +200,7 @@ locals {
         { name = "FCM_SERVICE_ACCOUNT_PATH", value = "/tmp/firebase-service-account.json" },
       ])
       secrets = {
-        AMQP_URL                 = "AMQP_URL"
+        AMQP_URL                 = "NOTIFICATION_AMQP_URL"
         MONGO_URL                = "NOTIFICATION_MONGO_URL"
         JWT_PUBLIC_KEY           = "JWT_PUBLIC_KEY"
         FCM_SERVICE_ACCOUNT_JSON = "FCM_SERVICE_ACCOUNT_JSON"
@@ -215,7 +216,7 @@ locals {
         { name = "PORT", value = "8088" },
       ])
       secrets = {
-        AMQP_URL        = "AMQP_URL"
+        AMQP_URL        = "ANALYTICS_AMQP_URL"
         MONGO_URL       = "ANALYTICS_MONGO_URL"
         JWT_PUBLIC_KEY  = "JWT_PUBLIC_KEY"
         INBOX_RETRY_KEY = "ANALYTICS_INBOX_RETRY_KEY"
@@ -318,11 +319,20 @@ resource "aws_ecs_task_definition" "rabbitmq" {
       command = [join(" && ", [
         "apk add --no-cache curl >/dev/null",
         "printf '%s' \"$DEFINITIONS\" > /tmp/definitions.json",
-        "curl -sf --retry 10 --retry-all-errors --retry-delay 5 -u \"festa:$RABBITMQ_PASSWORD\" -H 'content-type: application/json' -X POST --data-binary @/tmp/definitions.json http://127.0.0.1:15672/api/definitions",
-        "echo 'topologia cargada'",
+        "printf '%s' \"$LOAD_TOPOLOGY\" > /tmp/load-topology.sh",
+        "sh /tmp/load-topology.sh",
       ])]
-      environment      = [{ name = "DEFINITIONS", value = file("${path.module}/../../contracts/rabbitmq/definitions.json") }]
-      secrets          = [{ name = "RABBITMQ_PASSWORD", valueFrom = local.secret_ref["RABBITMQ_PASSWORD"] }]
+      environment = [
+        { name = "DEFINITIONS", value = file("${path.module}/../../contracts/rabbitmq/definitions.json") },
+        { name = "LOAD_TOPOLOGY", value = file("${path.module}/../../rabbitmq/load-topology.sh") },
+        { name = "DEFINITIONS_FILE", value = "/tmp/definitions.json" },
+        { name = "RABBITMQ_API", value = "http://127.0.0.1:15672" },
+        { name = "RABBITMQ_ADMIN_USER", value = "festa" },
+      ]
+      secrets = concat(
+        [{ name = "RABBITMQ_ADMIN_PASSWORD", valueFrom = local.secret_ref["RABBITMQ_PASSWORD"] }],
+        [for s in keys(random_password.rabbitmq_service) : { name = "RABBITMQ_${upper(s)}_PASSWORD", valueFrom = local.secret_ref["RABBITMQ_${upper(s)}_PASSWORD"] }],
+      )
       logConfiguration = local.log["rabbitmq"]
     },
   ])
