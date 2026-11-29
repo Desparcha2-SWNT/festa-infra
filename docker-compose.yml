@@ -221,6 +221,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      INBOX_RETRY_KEY: ${EVENT_INBOX_RETRY_KEY:?define EVENT_INBOX_RETRY_KEY en .env (openssl rand -hex 32)}
       PORT: 8083
       DATABASE_URL: postgres://event_svc:${EVENT_DB_PASSWORD}@postgres:5432/event_db
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -245,6 +246,7 @@ services:
       DATABASE_URL: postgres://booking_svc:${BOOKING_DB_PASSWORD}@postgres:5432/booking_db
       RESERVATION_HOLD_MINUTES: ${RESERVATION_HOLD_MINUTES}
       QR_SIGNING_SECRET_PATH: /run/secrets/qr_signing.key
+      INBOX_RETRY_KEY: ${BOOKING_INBOX_RETRY_KEY:?define BOOKING_INBOX_RETRY_KEY en .env (openssl rand -hex 32)}
       CHECKIN_OPENS_MINUTES_BEFORE: ${CHECKIN_OPENS_MINUTES_BEFORE:-120}
     volumes:
       - ./secrets/jwt_public.pem:/run/secrets/jwt_public.pem:ro
@@ -318,6 +320,7 @@ services:
         contracts: ./contracts
     environment:
       <<: *amqp-env
+      INBOX_RETRY_KEY: ${NOTIFICATION_INBOX_RETRY_KEY:?define NOTIFICATION_INBOX_RETRY_KEY en .env (openssl rand -hex 32)}
       PORT: 8087
       MONGO_URL: mongodb://notification_svc:${NOTIFICATION_MONGO_PASSWORD}@mongo:27017/notification_db?authSource=notification_db
       FCM_SERVICE_ACCOUNT_PATH: /run/secrets/${FCM_SERVICE_ACCOUNT_FILE}

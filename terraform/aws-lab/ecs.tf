@@ -116,9 +116,10 @@ locals {
         { name = "PORT", value = "8083" },
       ])
       secrets = {
-        AMQP_URL       = "AMQP_URL"
-        DATABASE_URL   = "EVENT_DATABASE_URL"
-        JWT_PUBLIC_KEY = "JWT_PUBLIC_KEY"
+        INBOX_RETRY_KEY = "EVENT_INBOX_RETRY_KEY"
+        AMQP_URL        = "AMQP_URL"
+        DATABASE_URL    = "EVENT_DATABASE_URL"
+        JWT_PUBLIC_KEY  = "JWT_PUBLIC_KEY"
       }
     }
     # RF7, RF10: asistencia y QR de un solo uso.
@@ -137,6 +138,7 @@ locals {
         DATABASE_URL      = "BOOKING_DATABASE_URL"
         JWT_PUBLIC_KEY    = "JWT_PUBLIC_KEY"
         QR_SIGNING_SECRET = "QR_SIGNING_SECRET"
+        INBOX_RETRY_KEY   = "BOOKING_INBOX_RETRY_KEY"
       }
     }
     # RF11: boletería con Wompi. La simulación de pagos queda apagada salvo que se pida (demos).
@@ -199,6 +201,7 @@ locals {
         { name = "FCM_SERVICE_ACCOUNT_PATH", value = "/tmp/firebase-service-account.json" },
       ])
       secrets = {
+        INBOX_RETRY_KEY          = "NOTIFICATION_INBOX_RETRY_KEY"
         AMQP_URL                 = "AMQP_URL"
         MONGO_URL                = "NOTIFICATION_MONGO_URL"
         JWT_PUBLIC_KEY           = "JWT_PUBLIC_KEY"
