@@ -88,11 +88,18 @@ Espera 1 o 2 minutos después del `apply`, porque Kong tarda en registrarse en e
 ```bash
 API=https://<id>.execute-api.us-east-1.amazonaws.com
 curl -s -o /dev/null -w '%{http_code}\n' $API/api/auth/me                 # 401: Kong pide JWT
-curl -s -X POST $API/api/auth/register -H 'content-type: application/json' \
-  -d '{"email":"prueba@escuelaing.edu.co","password":"Festa2026!x","displayName":"Prueba","accountType":"user","acceptedPrivacyPolicy":true}'
-# con el accessToken que devuelve:
+# Cuenta de prueba desechable: correo y contraseña nuevos en cada verificación (nunca fijos en este
+# archivo: una contraseña publicada en el repo sería un login válido en el entorno de la demo).
+EMAIL="verificacion-$(openssl rand -hex 4)@escuelaing.edu.co"
+PASS="$(openssl rand -base64 18)"
+TOK=$(curl -s -X POST $API/api/auth/register -H 'content-type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\",\"displayName\":\"Verificación\",\"accountType\":\"user\",\"acceptedPrivacyPolicy\":true}" \
+  | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
 curl -s $API/api/auth/me  -H "Authorization: Bearer $TOK"                  # 200: auth + RDS
 curl -s $API/api/users/me -H "Authorization: Bearer $TOK"                  # 200: perfil creado por account.registered
+# Al terminar, borrar la cuenta (account.deleted limpia también los demás servicios):
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $API/api/auth/me -H "Authorization: Bearer $TOK"  # 204
+unset EMAIL PASS TOK
 ```
 
 ### 5. Apagar al terminar (obligatorio, y sin cerrar el lab antes de tiempo)
